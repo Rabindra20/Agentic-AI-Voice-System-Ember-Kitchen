@@ -1,7 +1,7 @@
 locals {
   envs_connect = {
     demo = {
-      instance_alias         = "Rabindra-emberkitchen-demo"
+      instance_alias         = "rabindra-emberkitchen-v2"
       inbound_calls_enabled  = true
       outbound_calls_enabled = false
       general_queue_max      = 10

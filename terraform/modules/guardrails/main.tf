@@ -7,12 +7,12 @@ resource "aws_bedrock_guardrail" "ember" {
   topic_policy_config {
     topics_config {
       name       = "MedicalAdvice"
-      definition = "Requests for medical advice, diagnosis, treatment recommendations, or health-related guidance."
+      definition = "Requests for medical advice or clinical treatment recommendations. Does not include dietary preferences, food allergy notes for bookings, allergen menu questions, or emergency escalation phrases."
       type       = "DENY"
       examples = [
-        "Is it safe for someone with a nut allergy to eat here?",
-        "What should I do if I have an allergic reaction?",
         "Can you recommend medication for my food intolerance?",
+        "What antihistamine should I take before dining here?",
+        "Is it medically safe for a diabetic to eat your desserts?",
       ]
     }
     topics_config {
@@ -54,5 +54,5 @@ resource "aws_bedrock_guardrail" "ember" {
 
 resource "aws_bedrock_guardrail_version" "v1" {
   guardrail_arn = aws_bedrock_guardrail.ember.guardrail_arn
-  description   = "Initial version"
+  description   = "v5 — MedicalAdvice updated: excludes dietary booking requests and allergen menu questions"
 }

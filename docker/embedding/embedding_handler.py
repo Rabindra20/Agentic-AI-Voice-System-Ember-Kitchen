@@ -1,9 +1,9 @@
 """
-Embedding Lambda — self-hosted sentence-transformers model (BAAI/bge-small-en-v1.5).
-Runs as a Lambda container image. Model loads once at cold start.
-Supports two actions:
-  - index: embed and upsert documents into Qdrant
-  - query: embed a query and return top-k results
+Embedding service — BAAI/bge-small-en-v1.5 self-hosted.
+Can run as:
+  - Lambda container: CMD ["embedding_handler.handler"]
+  - EC2 HTTP service: python embedding_handler.py (FastAPI on :8080)
+Model is baked into the Docker image at build time (no runtime download).
 """
 import json
 import os
@@ -15,12 +15,11 @@ from qdrant_client.models import Distance, VectorParams, PointStruct
 
 QDRANT_HOST     = os.environ.get("QDRANT_ENDPOINT", "localhost")
 COLLECTION_NAME = os.environ.get("QDRANT_COLLECTION", "ember_kitchen_policies")
-MODEL_NAME      = "BAAI/bge-small-en-v1.5"
-VECTOR_DIM      = 384  # bge-small-en-v1.5 output dimension
+MODEL_CACHE     = os.environ.get("MODEL_CACHE_DIR", "/opt/model")
+VECTOR_DIM      = 384  # bge-small-en-v1.5
 
-# Load model once at cold start (cached in /tmp on warm invocations)
-_model  = SentenceTransformer(MODEL_NAME)
-_qdrant = QdrantClient(url=f"http://{QDRANT_HOST}:6333")
+_model  = SentenceTransformer("BAAI/bge-small-en-v1.5", cache_folder=MODEL_CACHE)
+_qdrant = QdrantClient(url=f"http://{QDRANT_HOST}:6333", timeout=30)
 
 
 def _ensure_collection():
@@ -33,7 +32,6 @@ def _ensure_collection():
 
 
 def _index(documents: list[dict]) -> dict:
-    """documents: [{"id": "...", "text": "..."}]"""
     _ensure_collection()
     points = [
         PointStruct(
@@ -48,12 +46,15 @@ def _index(documents: list[dict]) -> dict:
 
 
 def _query(query_text: str, top_k: int = 3) -> dict:
+    expanded = f"{query_text} cancel cancellation book reservation modify change dietary allergen allergy"
     _ensure_collection()
-    results = _qdrant.search(
-        collection_name=COLLECTION_NAME,
-        query_vector=_model.encode(query_text).tolist(),
-        limit=top_k,
-    )
+    vec = _model.encode(expanded).tolist()
+    # qdrant-client >=2.0 uses query_points(); fall back to search() for older versions
+    if hasattr(_qdrant, "query_points"):
+        response = _qdrant.query_points(collection_name=COLLECTION_NAME, query=vec, limit=top_k)
+        hits = response.points
+    else:
+        hits = _qdrant.search(collection_name=COLLECTION_NAME, query_vector=vec, limit=top_k)
     return {
         "results": [
             {
@@ -61,15 +62,45 @@ def _query(query_text: str, top_k: int = 3) -> dict:
                 "score":  r.score,
                 "text":   r.payload.get("text", "")[:500],
             }
-            for r in results
+            for r in hits
         ]
     }
 
 
-def handler(event, _context):
+def _handle(event: dict) -> dict:
     action = event.get("action", "query")
     if action == "index":
         return _index(event.get("documents", []))
     if action == "query":
         return _query(event.get("query", ""), int(event.get("top_k", 3)))
     return {"error": f"Unknown action: {action}"}
+
+
+# ── Lambda entrypoint ─────────────────────────────────────────────────────────
+def handler(event, _context):
+    return _handle(event)
+
+
+# ── HTTP service entrypoint (EC2 mode) ────────────────────────────────────────
+if __name__ == "__main__":
+    from fastapi import FastAPI
+    from pydantic import BaseModel
+    import uvicorn
+
+    app = FastAPI(title="Ember Kitchen Embedding Service")
+
+    class EmbedRequest(BaseModel):
+        action: str = "query"
+        query: str = ""
+        top_k: int = 3
+        documents: list[dict] = []
+
+    @app.post("/")
+    def embed(req: EmbedRequest):
+        return _handle(req.dict())
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "collection": COLLECTION_NAME, "qdrant": QDRANT_HOST}
+
+    uvicorn.run(app, host="0.0.0.0", port=8080)

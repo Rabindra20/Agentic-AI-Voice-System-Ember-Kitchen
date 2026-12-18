@@ -27,7 +27,7 @@ resource "aws_iam_role_policy" "lambda_inline" {
       {
         Effect = "Allow"
         Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem",
-          "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:Scan"]
+        "dynamodb:DeleteItem", "dynamodb:Query", "dynamodb:Scan"]
         Resource = [var.reservations_table_arn, "${var.reservations_table_arn}/index/*",
         var.call_log_table_arn]
       },
@@ -38,7 +38,7 @@ resource "aws_iam_role_policy" "lambda_inline" {
       },
       {
         Effect   = "Allow"
-        Action   = ["connect:CreateCase", "cases:CreateCase", "cases:GetCase", "connect:GetCase"]
+        Action   = ["cases:CreateCase"]
         Resource = "*"
       }
     ]
@@ -49,7 +49,7 @@ data "archive_file" "tools" {
   type        = "zip"
   output_path = "${path.module}/tools.zip"
   source {
-    content  = file("${path.module}/src/tools.py")
+    content  = file("${path.root}/../lambda/tools.py")
     filename = "tools.py"
   }
 }
@@ -83,33 +83,42 @@ resource "aws_lambda_function" "tools" {
 
   environment {
     variables = {
-      RESERVATIONS_TABLE   = var.reservations_table_name
-      CALL_LOG_TABLE       = var.call_log_table_name
-      QDRANT_ENDPOINT      = var.qdrant_endpoint
-      CONNECT_INSTANCE_ID  = var.connect_instance_id
-      CONNECT_DOMAIN_ID    = var.connect_domain_id
+      RESERVATIONS_TABLE       = var.reservations_table_name
+      CALL_LOG_TABLE           = var.call_log_table_name
+      CONNECT_DOMAIN_ID        = var.connect_domain_id
+      CONNECT_CASES_DOMAIN_ID  = var.connect_cases_domain_id
     }
   }
 
   tags = { Project = var.prefix }
 }
 
-# Embedding model is self-hosted (BAAI/bge-small-en-v1.5 via sentence-transformers).
-# Runs as a Lambda container image — Amazon Titan Embeddings is prohibited.
+data "archive_file" "embedding" {
+  type        = "zip"
+  output_path = "${path.module}/embedding.zip"
+  source {
+    content  = file("${path.root}/../lambda/embedding_handler.py")
+    filename = "embedding_handler.py"
+  }
+}
+
+# Thin HTTP proxy to the bge-small-en-v1.5 service on the Qdrant EC2 (port 8080).
+# Uses stdlib only — no Lambda layer required.
 resource "aws_lambda_function" "embedding" {
-  function_name = "${var.prefix}-embedding"
-  role          = aws_iam_role.lambda.arn
-  package_type  = "Image"
-  image_uri     = var.ecr_embedding_image_uri
-  timeout       = var.env_config.embedding.timeout
-  memory_size   = var.env_config.embedding.memory_size
+  function_name    = "${var.prefix}-embedding"
+  role             = aws_iam_role.lambda.arn
+  handler          = "embedding_handler.handler"
+  runtime          = var.env_config.runtime
+  filename         = data.archive_file.embedding.output_path
+  source_code_hash = data.archive_file.embedding.output_base64sha256
+  timeout          = var.env_config.embedding.timeout
+  memory_size      = var.env_config.embedding.memory_size
 
   tracing_config { mode = "Active" }
 
   environment {
     variables = {
-      QDRANT_ENDPOINT   = var.qdrant_endpoint
-      QDRANT_COLLECTION = "ember_kitchen_policies"
+      EMBED_SERVICE_URL = "http://${var.qdrant_public_ip}:8080"
     }
   }
 

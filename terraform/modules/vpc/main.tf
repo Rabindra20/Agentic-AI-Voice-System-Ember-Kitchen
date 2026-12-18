@@ -16,7 +16,7 @@ resource "aws_vpc" "main" {
   cidr_block           = var.env_config.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
-  tags = { Name = "${var.prefix}-VPC", Project = var.prefix }
+  tags                 = { Name = "${var.prefix}-VPC", Project = var.prefix }
 }
 
 # ── Internet Gateway ───────────────────────────────────────────────────────────
@@ -33,7 +33,7 @@ resource "aws_subnet" "public_a" {
   cidr_block              = local.public_subnet_a_cidr
   availability_zone       = local.az_a
   map_public_ip_on_launch = true
-  tags = { Name = "${var.prefix}-Public-A", Project = var.prefix, Tier = "public" }
+  tags                    = { Name = "${var.prefix}-Public-A", Project = var.prefix, Tier = "public" }
 }
 
 resource "aws_subnet" "public_b" {
@@ -41,7 +41,7 @@ resource "aws_subnet" "public_b" {
   cidr_block              = local.public_subnet_b_cidr
   availability_zone       = local.az_b
   map_public_ip_on_launch = true
-  tags = { Name = "${var.prefix}-Public-B", Project = var.prefix, Tier = "public" }
+  tags                    = { Name = "${var.prefix}-Public-B", Project = var.prefix, Tier = "public" }
 }
 
 # ── Private Subnets ────────────────────────────────────────────────────────────
@@ -50,14 +50,14 @@ resource "aws_subnet" "private_a" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = local.private_subnet_a_cidr
   availability_zone = local.az_a
-  tags = { Name = "${var.prefix}-Private-A", Project = var.prefix, Tier = "private" }
+  tags              = { Name = "${var.prefix}-Private-A", Project = var.prefix, Tier = "private" }
 }
 
 resource "aws_subnet" "private_b" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = local.private_subnet_b_cidr
   availability_zone = local.az_b
-  tags = { Name = "${var.prefix}-Private-B", Project = var.prefix, Tier = "private" }
+  tags              = { Name = "${var.prefix}-Private-B", Project = var.prefix, Tier = "private" }
 }
 
 resource "aws_route_table" "public" {

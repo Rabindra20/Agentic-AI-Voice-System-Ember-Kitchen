@@ -28,7 +28,7 @@ if [[ "$OSTYPE" == "linux-gnu"* ]]; then
     TF="terraform"
 elif [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" || "$OSTYPE" == "win32" ]]; then
     echo "Windows OS detected. Using Terraform from other directory. Please ensure the path is correct."
-    TF=""
+    TF="/D/Downloads/terraform_1.14.2_windows_386/terraform.exe"
 else
     echo "Unsupported OS: $OSTYPE"; exit 1
 fi

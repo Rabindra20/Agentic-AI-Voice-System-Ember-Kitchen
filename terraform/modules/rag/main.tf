@@ -27,6 +27,13 @@ resource "aws_security_group" "qdrant" {
     cidr_blocks = ["0.0.0.0/0"]
   }
   ingress {
+    description = "bge embedding service"
+    from_port   = 8080
+    to_port     = 8080
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+  ingress {
     description = "SSH"
     from_port   = 22
     to_port     = 22
@@ -43,13 +50,37 @@ resource "aws_security_group" "qdrant" {
   tags = { Project = var.prefix }
 }
 
+resource "aws_iam_role" "qdrant_ssm" {
+  name = "${var.prefix}-QdrantSSMRole"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+  tags = { Project = var.prefix }
+}
+
+resource "aws_iam_role_policy_attachment" "qdrant_ssm" {
+  role       = aws_iam_role.qdrant_ssm.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "qdrant_ssm" {
+  name = "${var.prefix}-QdrantSSMProfile"
+  role = aws_iam_role.qdrant_ssm.name
+}
+
 resource "aws_instance" "qdrant" {
-  ami                    = data.aws_ami.amazon_linux_2023.id
-  instance_type          = var.env_config.ec2.instance_type
-  key_name               = var.env_config.ec2.key_pair_name
+  ami                         = data.aws_ami.amazon_linux_2023.id
+  instance_type               = var.env_config.ec2.instance_type
+  key_name                    = var.env_config.ec2.key_pair_name != "" ? var.env_config.ec2.key_pair_name : null
   subnet_id                   = var.subnet_id
   associate_public_ip_address = true
-  vpc_security_group_ids = [aws_security_group.qdrant.id]
+  vpc_security_group_ids      = [aws_security_group.qdrant.id]
+  iam_instance_profile        = aws_iam_instance_profile.qdrant_ssm.name
 
   user_data = <<-EOF
     #!/bin/bash

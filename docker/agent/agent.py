@@ -253,11 +253,30 @@ def _retrieve_policy(query: str) -> str:
         return json.dumps({"error": str(exc)})
 
 
+_EMERGENCY_KEYWORDS = [
+    "allergic reaction", "anaphylaxis", "anaphylactic", "epipen", "can't breathe",
+    "cannot breathe", "medical emergency", "call 999", "call 911", "ambulance",
+]
+
 def run_agent(session_attributes: dict, conversation_history: list, user_message: str) -> dict:
     """
     Single agent turn. Returns {"response": str, "history": list, "escalate": bool, "emergency": bool}.
     Logs token cost to CloudWatch via structured log line.
     """
+    # Emergency pre-check — bypass guardrail so these phrases always trigger emergency transfer
+    lower_msg = user_message.lower()
+    if any(kw in lower_msg for kw in _EMERGENCY_KEYWORDS):
+        logger.info("TOKEN_COST 0 0 0.000000")
+        return {
+            "response": "This is an emergency. Please call 999 immediately. I'm alerting our staff now.",
+            "history": conversation_history + [
+                {"role": "user", "content": user_message},
+                {"role": "assistant", "content": "This is an emergency. Please call 999 immediately. I'm alerting our staff now."},
+            ],
+            "escalate": True,
+            "emergency": True,
+        }
+
     guest_name = session_attributes.get("guest_name", "")
     messages = conversation_history + [{"role": "user", "content": user_message}]
 

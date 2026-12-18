@@ -15,9 +15,13 @@ resource "aws_cloudwatch_log_group" "agent" {
   tags              = { Project = var.prefix }
 }
 
+locals {
+  xray_group_name = substr("${var.prefix}-DINEAI", 0, 32)
+}
+
 resource "aws_xray_group" "dineai" {
-  group_name        = "${var.prefix}-DINEAI"
-  filter_expression = "service(\"${var.prefix}-DINEAI\")"
+  group_name        = local.xray_group_name
+  filter_expression = "service(\"${local.xray_group_name}\")"
   tags              = { Project = var.prefix }
 }
 
@@ -76,20 +80,34 @@ resource "aws_cloudwatch_dashboard" "ember" {
   dashboard_body = jsonencode({
     widgets = [
       {
-        type = "metric"
+        type   = "metric"
+        x      = 0
+        y      = 0
+        width  = 12
+        height = 6
         properties = {
           title   = "Per-Call Token Cost (USD)"
+          region  = var.aws_region
           period  = 60
           stat    = "Sum"
+          view    = "timeSeries"
+          stacked = false
           metrics = [["EmberKitchen/DINEAI", "PerCallTokenCostUSD"]]
         }
       },
       {
-        type = "metric"
+        type   = "metric"
+        x      = 12
+        y      = 0
+        width  = 12
+        height = 6
         properties = {
           title   = "Lambda Errors"
+          region  = var.aws_region
           period  = 60
           stat    = "Sum"
+          view    = "timeSeries"
+          stacked = false
           metrics = [for name in var.lambda_names : ["AWS/Lambda", "Errors", "FunctionName", name]]
         }
       }

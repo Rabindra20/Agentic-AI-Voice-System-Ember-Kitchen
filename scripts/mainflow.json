@@ -1,0 +1,105 @@
+{
+  "Version": "2019-10-30",
+  "StartAction": "menu",
+  "Metadata": {
+    "entryPointPosition": {"x": 40, "y": 40},
+    "snapToGrid": false,
+    "name": "",
+    "description": "",
+    "type": "contactFlow",
+    "status": "PUBLISHED",
+    "hash": {},
+    "ActionMetadata": {
+      "check-hours":         {"position": {"x": 150,  "y": 40}},
+      "off-hours":           {"position": {"x": 450,  "y": 300}},
+      "menu":                {"position": {"x": 450,  "y": 40}},
+      "set-general-queue":   {"position": {"x": 750,  "y": 40},  "useDynamic": false, "queue": {"id": "arn:aws:connect:us-west-2:834283091954:instance/6ce66ed4-6ecc-4a43-86ad-2b17bb0f99a2/queue/0b89f8af-bb1d-4da1-ac2f-23017289f40b", "text": "rabindra-EmberKitchen-demo-GeneralQueue"}},
+      "set-emergency-queue": {"position": {"x": 750,  "y": 200}, "useDynamic": false, "queue": {"id": "arn:aws:connect:us-west-2:834283091954:instance/6ce66ed4-6ecc-4a43-86ad-2b17bb0f99a2/queue/d76650bc-a019-49bc-9f49-d21dacaa76f3", "text": "rabindra-EmberKitchen-demo-EmergencyQueue"}},
+      "transfer-to-queue":   {"position": {"x": 1050, "y": 120}},
+      "end":                 {"position": {"x": 1350, "y": 120}}
+    },
+    "Annotations": []
+  },
+  "Actions": [
+    {
+      "Parameters": {},
+      "Identifier": "check-hours",
+      "Type": "CheckHoursOfOperation",
+      "Transitions": {
+        "NextAction": "off-hours",
+        "Conditions": [
+          {"NextAction": "menu",     "Condition": {"Operator": "Equals", "Operands": ["True"]}},
+          {"NextAction": "off-hours","Condition": {"Operator": "Equals", "Operands": ["False"]}}
+        ],
+        "Errors": [{"NextAction": "off-hours", "ErrorType": "NoMatchingError"}]
+      }
+    },
+    {
+      "Parameters": {
+        "SkipWhenDTMFBufferEnabled": "false",
+        "Text": "Thank you for calling Ember Kitchen. We are currently closed. Our hours are Tuesday to Sunday, 10 AM to 10 PM. We are closed on Mondays. Please call back during business hours."
+      },
+      "Identifier": "off-hours",
+      "Type": "MessageParticipant",
+      "Transitions": {"NextAction": "end"}
+    },
+    {
+      "Parameters": {
+        "SkipWhenDTMFBufferEnabled": "false",
+        "Text": "Welcome to Ember Kitchen. Press 1 for general enquiries. Press 2 for an emergency.",
+        "StoreInput": "False",
+        "InputTimeLimitSeconds": "8"
+      },
+      "Identifier": "menu",
+      "Type": "GetParticipantInput",
+      "Transitions": {
+        "NextAction": "set-general-queue",
+        "Conditions": [
+          {"NextAction": "set-general-queue",  "Condition": {"Operator": "Equals", "Operands": ["1"]}},
+          {"NextAction": "set-emergency-queue","Condition": {"Operator": "Equals", "Operands": ["2"]}}
+        ],
+        "Errors": [
+          {"NextAction": "set-general-queue", "ErrorType": "NoMatchingError"},
+          {"NextAction": "set-general-queue", "ErrorType": "NoMatchingCondition"},
+          {"NextAction": "set-general-queue", "ErrorType": "InputTimeLimitExceeded"}
+        ]
+      }
+    },
+    {
+      "Parameters": {"QueueId": "arn:aws:connect:us-west-2:834283091954:instance/6ce66ed4-6ecc-4a43-86ad-2b17bb0f99a2/queue/0b89f8af-bb1d-4da1-ac2f-23017289f40b"},
+      "Identifier": "set-general-queue",
+      "Type": "UpdateContactTargetQueue",
+      "Transitions": {
+        "NextAction": "transfer-to-queue",
+        "Errors": [{"NextAction": "end", "ErrorType": "NoMatchingError"}]
+      }
+    },
+    {
+      "Parameters": {"QueueId": "arn:aws:connect:us-west-2:834283091954:instance/6ce66ed4-6ecc-4a43-86ad-2b17bb0f99a2/queue/d76650bc-a019-49bc-9f49-d21dacaa76f3"},
+      "Identifier": "set-emergency-queue",
+      "Type": "UpdateContactTargetQueue",
+      "Transitions": {
+        "NextAction": "transfer-to-queue",
+        "Errors": [{"NextAction": "end", "ErrorType": "NoMatchingError"}]
+      }
+    },
+    {
+      "Parameters": {},
+      "Identifier": "transfer-to-queue",
+      "Type": "TransferContactToQueue",
+      "Transitions": {
+        "NextAction": "end",
+        "Errors": [
+          {"NextAction": "end", "ErrorType": "QueueAtCapacity"},
+          {"NextAction": "end", "ErrorType": "NoMatchingError"}
+        ]
+      }
+    },
+    {
+      "Parameters": {},
+      "Identifier": "end",
+      "Type": "DisconnectParticipant",
+      "Transitions": {}
+    }
+  ]
+}

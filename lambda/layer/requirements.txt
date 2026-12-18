@@ -1,0 +1,6 @@
+# Lambda layer dependencies
+# The embedding Lambda (embedding_handler.py) is a thin stdlib proxy — no packages required.
+# The tools Lambda (tools.py) uses boto3 which is pre-installed in the Python 3.12 runtime.
+#
+# Add packages here if future Lambdas need external dependencies beyond the runtime.
+# After adding, run: bash scripts/build_lambda_layer.sh

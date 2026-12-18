@@ -1,8 +1,8 @@
 locals {
   envs_lex = {
     demo = {
-      locale_id                   = "en_GB"
-      voice_id                    = "Amy"
+      locale_id                   = "en_US"
+      voice_id                    = "Joanna"
       idle_session_ttl_in_seconds = 300
       nlu_confidence_threshold    = 0.70
     }

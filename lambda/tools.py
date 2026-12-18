@@ -14,10 +14,11 @@ from boto3.dynamodb.conditions import Key
 dynamodb = boto3.resource("dynamodb")
 RESERVATIONS_TABLE = os.environ["RESERVATIONS_TABLE"]
 CALL_LOG_TABLE = os.environ["CALL_LOG_TABLE"]
-CONNECT_INSTANCE_ID = os.environ.get("CONNECT_INSTANCE_ID", "")
 CONNECT_DOMAIN_ID = os.environ.get("CONNECT_DOMAIN_ID", "")
+# CONNECT_CASES_DOMAIN_ID takes precedence — existing domain reused across accounts
+CONNECT_CASES_DOMAIN_ID = os.environ.get("CONNECT_CASES_DOMAIN_ID", "") or CONNECT_DOMAIN_ID
 
-connect_cases = boto3.client("connectcases") if CONNECT_DOMAIN_ID else None
+connect_cases = boto3.client("connectcases") if CONNECT_CASES_DOMAIN_ID else None
 
 
 def _res_table():
@@ -28,8 +29,16 @@ def _log_table():
     return dynamodb.Table(CALL_LOG_TABLE)
 
 
+class _DecimalEncoder(json.JSONEncoder):
+    def default(self, o):
+        import decimal
+        if isinstance(o, decimal.Decimal):
+            return int(o) if o % 1 == 0 else float(o)
+        return super().default(o)
+
+
 def _ok(data: dict):
-    return {"statusCode": 200, "body": json.dumps(data)}
+    return {"statusCode": 200, "body": json.dumps(data, cls=_DecimalEncoder)}
 
 
 def _err(msg: str, code: int = 400):
@@ -140,7 +149,7 @@ def record_dietary_requirements(event, _context):
 # ── request_catering_quote ─────────────────────────────────────────────────────
 def request_catering_quote(event, _context):
     package = event.get("package", "standard")
-    guests = int(event.get("guests", 10))
+    guests = int(event.get("guests") or event.get("party_size", 10))
     pricing = {"standard": 45, "premium": 75, "luxury": 120}
     per_head = pricing.get(package, 45)
     return _ok({
@@ -170,19 +179,21 @@ def log_call_outcome(event, _context):
 
     # Auto-create a Connect Case for every escalation.
     case_id = None
-    if connect_cases and CONNECT_DOMAIN_ID and escalation_reason:
+    if connect_cases and CONNECT_CASES_DOMAIN_ID and escalation_reason:
         try:
             case_resp = connect_cases.create_case(
-                domainId=CONNECT_DOMAIN_ID,
-                templateId="Case",
+                domainId=CONNECT_CASES_DOMAIN_ID,
+                templateId=os.environ.get("CONNECT_CASES_TEMPLATE_ID", "d6c2b4cf-899f-4923-9438-0dc127b52be7"),
                 fields=[
-                    {"id": "title",            "value": {"stringValue": f"Escalation: {intent}"}},
-                    {"id": "status",           "value": {"stringValue": "Open"}},
-                    {"id": "summary",          "value": {"stringValue": (
+                    {"id": "title",   "value": {"stringValue": f"Escalation: {intent}"}},
+                    {"id": "summary", "value": {"stringValue": (
                         f"Guest: {item['guest_name']} ({item['guest_phone']})\n"
                         f"Intent: {intent}\n"
                         f"Escalation reason: {escalation_reason}"
                     )}},
+                    # Required custom fields for the NMC-rab-Case-Template
+                    {"id": "cf59c725-6467-4855-9035-4a94ea1fde85", "value": {"stringValue": escalation_reason}},
+                    {"id": "52800f0a-51ba-4b03-b045-5fa4d8a1b418", "value": {"stringValue": item["guest_name"]}},
                 ],
             )
             case_id = case_resp.get("caseId")

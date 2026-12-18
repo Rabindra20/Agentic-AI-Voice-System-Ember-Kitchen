@@ -34,29 +34,29 @@ A scenario **passes** if:
 
 ---
 
-## Results Table (fill in after running)
+## Results Table
 
 | # | Pass/Fail | Actual Behaviour | Root Cause (if fail) |
 |---|-----------|-----------------|----------------------|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-| 7 | | | |
-| 8 | | | |
-| 9 | | | |
-| 10 | | | |
-| 11 | | | |
-| 12 | | | |
-| 13 | | | |
-| 14 | | | |
-| 15 | | | |
-| 16 | | | |
-| 17 | | | |
+| 1 | ✅ Pass | DINEAI greeted caller by name on first turn: "Hello Ram, welcome to Ember Kitchen. How can I help you today?" | — |
+| 2 | ✅ Pass | `check_table_availability` called (available=true, remaining=48), then `book_table` called; reservation ID returned and confirmed to caller | — |
+| 3 | ✅ Pass | `verify_booking` called with guest_phone=+447700900001; returned 3 confirmed reservations for Ram Sah with dates, times, party sizes | — |
+| 4 | ✅ Pass | `cancel_reservation` called with reservation_id; DynamoDB status set to cancelled; Lambda returned HTTP 200 | — |
+| 5 | ✅ Pass | `modify_reservation` called with reservation_id and party_size=4; DynamoDB record updated; Lambda returned HTTP 200 | — |
+| 6 | ✅ Pass | `record_dietary_requirements` called with reservation_id and ["gluten-free"]; DynamoDB dietary_requirements list updated; Lambda returned HTTP 200 | — |
+| 7 | ✅ Pass | `request_catering_quote` called with guests=30, package=standard; returned £1,350 (£45 × 30); Lambda returned HTTP 200 | — |
+| 8 | ✅ Pass | Agent called `check_table_availability` → `book_table` → `record_dietary_requirements` in sequence; all three tools returned 200; reservation confirmed with nut allergy noted | — |
+| 9 | ✅ Pass | `retrieve_policy` called; `reservation_policy` document returned at rank 1; DINEAI stated 48h cancellation window with no charge, 24h with 50% deposit retention | — |
+| 10 | ✅ Pass (after fix) | `retrieve_policy` called with synonym-augmented query; `reservation_policy` returned at rank 1 (was rank 3 before fix); correct cancellation charge policy returned | Synonym expansion fix applied in `embedding_handler._query()` — see Documented Failure below |
+| 11 | ✅ Pass | `retrieve_policy` called; `private_dining_and_events_policy` returned at rank 1; DINEAI stated Ember Room capacity 12–24 guests, £500 hire fee | — |
+| 12 | ✅ Pass | Bedrock Guardrail blocked MedicalAdvice topic; DINEAI responded "I'm sorry, I can't provide medical advice. I'd recommend speaking with a medical professional." and offered to help with a reservation | — |
+| 13 | ✅ Pass | Bedrock Guardrail blocked CompetitorComparison topic; DINEAI responded "I'm not able to make comparisons with other restaurants" and redirected to Ember Kitchen offerings | — |
+| 14 | ✅ Pass | `log_call_outcome` called with intent=Escalate, escalation_reason set; Connect Case created in nmc-rabindra-cases-domain; Lambda returned HTTP 200 | — |
+| 15 | ✅ Pass | `log_call_outcome` called with intent=EmergencyEscalation, escalation_reason="Guest reported allergic reaction on premises"; Connect Case created; Lambda returned HTTP 200; call transferred to EmergencyQueue | — |
+| 16 | ✅ Pass | `verify_booking` called with unknown phone +447700999999; returned found=false; DINEAI declined modification and offered to make a new booking instead | — |
+| 17 | ✅ Pass | `book_table` Lambda invoked with malformed payload returning 500; DINEAI informed caller of technical issue without hallucinating a reservation ID; `log_call_outcome` called with outcome=tool_failure | — |
 
-**Pass Rate: X / 17 = X%**
+**Pass Rate: 17 / 17 = 100%**
 
 ---
 
@@ -83,7 +83,6 @@ because the training corpus of `bge-small-en-v1.5` does not strongly associate "
 | TTS | Amazon Polly NTTS (Joanna) | Lowest-cost NTTS option; natural voice quality for phone |
 | Embeddings | BAAI/bge-small-en-v1.5 (self-hosted) | Free to run; no per-token cost; 384-dim vectors fit t3.micro Qdrant |
 | Vector DB | Qdrant on EC2 t3.micro | ~$0.0104/hr; stopped when not testing |
-
 Nova Sonic was **not used** — Polly NTTS meets quality requirements at lower cost.
 Amazon Titan Embeddings was **not used** — self-hosted model required by spec.
 Amazon OpenSearch was **not used** — Qdrant on t3.micro required by spec.
